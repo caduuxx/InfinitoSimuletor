@@ -2,7 +2,9 @@ package br.com.infinitorpg;
 
 import br.com.infinitorpg.camera.CameraController;
 import br.com.infinitorpg.model.ObjectEditor;
-import br.com.infinitorpg.scene.DemoScene;
+import br.com.infinitorpg.model.WallEditor;
+import br.com.infinitorpg.scene.GroundScene;
+import br.com.infinitorpg.scene.TerrainSettings;
 import br.com.infinitorpg.session.SceneController;
 import br.com.infinitorpg.token.CharacterToken;
 import br.com.infinitorpg.token.TokenDefinition;
@@ -36,25 +38,33 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class Main extends SimpleApplication {
 
+    private enum Screen {
+        HOME, CREATE, EDITOR
+    }
+
     private static final int PAGE_SIZE = 5;
 
     private final Node overlay = new Node("Interface");
     private final Node tokens = new Node("Tokens em cena");
-
     private final List<HitButton> buttons = new ArrayList<>();
-    private final AtomicBoolean importing = new AtomicBoolean();
+
+    private final AtomicBoolean dialogOpen = new AtomicBoolean();
 
     private List<TokenDefinition> library = List.of();
 
+    private GroundScene ground;
+    private CameraController cameraController;
     private TokenRepository repository;
     private SceneController sceneController;
-    private CameraController cameraController;
     private ObjectEditor objectEditor;
+    private WallEditor wallEditor;
 
     private CharacterToken selected;
     private TokenDefinition chosen;
 
-    private boolean tokenPanel = true;
+    private Screen screen = Screen.HOME;
+
+    private boolean tokenPanel;
     private boolean scenePanel;
     private boolean interfaceVisible = true;
 
@@ -63,19 +73,22 @@ public final class Main extends SimpleApplication {
     private int lastWidth = -1;
     private int lastHeight = -1;
 
-    private String status = "Importe um PNG ou abra Objetos para comecar.";
+    private String status = "Crie ou abra uma cena.";
+    private String newSceneName = "Minha cena";
+
+    private int newWidth = 20;
+    private int newDepth = 20;
+    private boolean newGrid = true;
+
+    private TerrainSettings.Surface newSurface =
+            TerrainSettings.Surface.CONCRETE;
 
     private record HitButton(
-            float x,
-            float y,
-            float width,
-            Runnable action
+            float x, float y, float width, Runnable action
     ) {
         boolean contains(Vector2f point) {
-            return point.x >= x
-                    && point.x <= x + width
-                    && point.y >= y
-                    && point.y <= y + 30f;
+            return point.x >= x && point.x <= x + width
+                    && point.y >= y && point.y <= y + 30f;
         }
     }
 
@@ -83,7 +96,7 @@ public final class Main extends SimpleApplication {
         Main app = new Main();
 
         AppSettings settings = new AppSettings(true);
-        settings.setTitle("Infinito RPG - Mesa 3D");
+        settings.setTitle("Infinito RPG - Editor de cenas");
         settings.setResolution(1280, 720);
         settings.setResizable(true);
         settings.setSamples(4);
@@ -100,34 +113,55 @@ public final class Main extends SimpleApplication {
         setDisplayStatView(false);
 
         viewPort.setBackgroundColor(
-                new ColorRGBA(0.06f, 0.07f, 0.10f, 1f)
+                new ColorRGBA(0.05f, 0.06f, 0.08f, 1f)
         );
 
-        Node room = DemoScene.create(assetManager);
-        room.detachChildNamed("Agente - corpo");
-        room.detachChildNamed("Agente - cabeca");
+        ground = new GroundScene(
+                assetManager,
+                TerrainSettings.defaults()
+        );
 
-        rootNode.attachChild(room);
+        rootNode.attachChild(ground);
         rootNode.attachChild(tokens);
         guiNode.attachChild(overlay);
+
+        var ambient = new com.jme3.light.AmbientLight();
+        ambient.setColor(ColorRGBA.White.mult(0.55f));
+        rootNode.addLight(ambient);
+
+        var sun = new com.jme3.light.DirectionalLight();
+        sun.setDirection(
+                new Vector3f(-1f, -2f, -1f).normalizeLocal()
+        );
+        sun.setColor(ColorRGBA.White.mult(0.8f));
+        rootNode.addLight(sun);
 
         flyCam.setEnabled(false);
         cameraController = new CameraController(cam, inputManager);
 
         configureInput();
-        configureRepositories();
+
+        try {
+            repository = new TokenRepository();
+            library = repository.findAll();
+        } catch (Exception exception) {
+            status = "Erro na biblioteca: " + exception.getMessage();
+        }
 
         try {
             objectEditor = new ObjectEditor(
                     this,
                     active -> {
-                        cameraController.setEnabled(!active);
+                        cameraController.setEnabled(
+                                !active && screen == Screen.EDITOR
+                        );
                         inputManager.setCursorVisible(true);
                     },
                     () -> {
                         clearSelection();
                         tokenPanel = false;
                         scenePanel = false;
+                        wallEditor.setActive(false);
                         draw();
                     },
                     this::setStatus
@@ -136,11 +170,36 @@ public final class Main extends SimpleApplication {
             status = "Erro no editor: " + exception.getMessage();
         }
 
-        draw();
+        wallEditor = new WallEditor(this, ground, this::setStatus);
+
+        if (repository != null) {
+            try {
+                sceneController = new SceneController(
+                        this, tokens, ground, repository,
+                        this::setStatus,
+                        () -> {
+                            selected = null;
+                            scenePage = 0;
+                            wallEditor.setActive(false);
+
+                            if (objectEditor != null) {
+                                objectEditor.resetForScene();
+                            }
+
+                            cameraController.syncFromCamera();
+                            enterEditor();
+                        }
+                );
+            } catch (Exception exception) {
+                status = "Erro nas cenas: " + exception.getMessage();
+            }
+        }
+
+        showHome();
     }
 
-    private boolean isImporting() {
-        return importing.get()
+    private boolean isBusy() {
+        return dialogOpen.get()
                 || (objectEditor != null && objectEditor.isImporting());
     }
 
@@ -150,44 +209,46 @@ public final class Main extends SimpleApplication {
                 new MouseButtonTrigger(MouseInput.BUTTON_LEFT)
         );
 
-        inputManager.addMapping(
-                "Import",
-                new KeyTrigger(KeyInput.KEY_T)
-        );
-
+        inputManager.addMapping("Import", new KeyTrigger(KeyInput.KEY_T));
         inputManager.addMapping(
                 "Presentation",
                 new KeyTrigger(KeyInput.KEY_F1)
         );
-
         inputManager.addMapping(
                 "Remove",
                 new KeyTrigger(KeyInput.KEY_DELETE)
         );
-
         inputManager.addMapping(
                 "FocusToken",
                 new KeyTrigger(KeyInput.KEY_F)
         );
 
         ActionListener listener = (name, pressed, tpf) -> {
-            if (!pressed || isImporting()) {
+            if (isBusy()) {
+                return;
+            }
+
+            if ("Click".equals(name)) {
+                if (pressed) {
+                    click();
+                } else if (wallEditor != null) {
+                    wallEditor.release();
+                }
+                return;
+            }
+
+            if (!pressed || screen != Screen.EDITOR) {
                 return;
             }
 
             switch (name) {
-                case "Click" -> click();
                 case "Import" -> importImage();
                 case "Remove" -> removeSelected();
                 case "FocusToken" -> focusSelected();
 
                 case "Presentation" -> {
                     interfaceVisible = !interfaceVisible;
-
-                    if (objectEditor != null) {
-                        objectEditor.setInterfaceVisible(interfaceVisible);
-                    }
-
+                    updateEditorInterfaces();
                     draw();
                 }
             }
@@ -195,39 +256,8 @@ public final class Main extends SimpleApplication {
 
         inputManager.addListener(
                 listener,
-                "Click", "Import", "Presentation",
-                "Remove", "FocusToken"
+                "Click", "Import", "Presentation", "Remove", "FocusToken"
         );
-    }
-
-    private void configureRepositories() {
-        try {
-            repository = new TokenRepository();
-            library = repository.findAll();
-        } catch (Exception exception) {
-            status = "Erro na biblioteca: " + exception.getMessage();
-        }
-
-        if (repository == null) {
-            return;
-        }
-
-        try {
-            sceneController = new SceneController(
-                    this,
-                    tokens,
-                    repository,
-                    this::setStatus,
-                    () -> {
-                        selected = null;
-                        scenePage = 0;
-                        cameraController.syncFromCamera();
-                    }
-            );
-        } catch (java.io.IOException exception) {
-            status = "Erro ao preparar cenas: "
-                    + exception.getMessage();
-        }
     }
 
     @Override
@@ -235,15 +265,172 @@ public final class Main extends SimpleApplication {
         if (cameraController != null) {
             cameraController.update(tpf);
         }
-
         if (objectEditor != null) {
             objectEditor.update();
+        }
+        if (wallEditor != null) {
+            wallEditor.update();
         }
 
         if (lastWidth != cam.getWidth()
                 || lastHeight != cam.getHeight()) {
             draw();
         }
+    }
+
+    private void stopWallTool() {
+        if (wallEditor != null) {
+            wallEditor.setActive(false);
+        }
+    }
+
+    private void toggleWalls() {
+        boolean enable = !wallEditor.isActive();
+
+        clearSelection();
+        tokenPanel = false;
+        scenePanel = false;
+
+        if (objectEditor != null) {
+            objectEditor.resetForScene();
+        }
+
+        wallEditor.setActive(enable);
+
+        setStatus(
+                enable
+                        ? "Paredes: clique, arraste e solte."
+                        : "Ferramenta de paredes encerrada."
+        );
+    }
+
+    private void showHome() {
+        stopWallTool();
+
+        if (objectEditor != null) {
+            objectEditor.resetForScene();
+        }
+
+        screen = Screen.HOME;
+        interfaceVisible = true;
+
+        rootNode.setCullHint(Spatial.CullHint.Always);
+        cameraController.setEnabled(false);
+
+        updateEditorInterfaces();
+        draw();
+    }
+
+    private void enterEditor() {
+        screen = Screen.EDITOR;
+        interfaceVisible = true;
+
+        rootNode.setCullHint(Spatial.CullHint.Inherit);
+        cameraController.setEnabled(true);
+
+        updateEditorInterfaces();
+        draw();
+    }
+
+    private void updateEditorInterfaces() {
+        boolean visible = screen == Screen.EDITOR && interfaceVisible;
+
+        if (objectEditor != null) {
+            objectEditor.setInterfaceVisible(visible);
+        }
+
+        if (wallEditor != null) {
+            wallEditor.setInterfaceVisible(visible);
+        }
+    }
+
+    private void createScene() {
+        if (objectEditor == null || sceneController == null) {
+            setStatus("Componentes indisponiveis.");
+            return;
+        }
+
+        try {
+            ground.configure(
+                    new TerrainSettings(
+                            newWidth, newDepth, newSurface, newGrid
+                    )
+            );
+
+            stopWallTool();
+            clearSelection();
+
+            tokens.detachAllChildren();
+            tokens.setCullHint(Spatial.CullHint.Inherit);
+
+            objectEditor.clearScene();
+            sceneController.startNewScene(newSceneName);
+
+            libraryPage = 0;
+            scenePage = 0;
+            tokenPanel = false;
+            scenePanel = false;
+
+            cameraController.reset();
+            enterEditor();
+
+            setStatus("Cena criada: " + newSceneName);
+
+        } catch (Exception exception) {
+            setStatus("Erro ao criar: " + exception.getMessage());
+        }
+    }
+
+    private void requestHome() {
+        if (!dialogOpen.compareAndSet(false, true)) {
+            return;
+        }
+
+        stopWallTool();
+        cameraController.setEnabled(false);
+
+        SwingUtilities.invokeLater(() -> {
+            int answer = JOptionPane.showConfirmDialog(
+                    null,
+                    "Voltar ao inicio?\nSalve antes para preservar alteracoes.",
+                    "Voltar ao inicio",
+                    JOptionPane.YES_NO_OPTION
+            );
+
+            enqueue(() -> {
+                dialogOpen.set(false);
+
+                if (answer == JOptionPane.YES_OPTION) {
+                    showHome();
+                } else {
+                    cameraController.setEnabled(true);
+                }
+            });
+        });
+    }
+
+    private void renameNewScene() {
+        if (!dialogOpen.compareAndSet(false, true)) {
+            return;
+        }
+
+        String previous = newSceneName;
+
+        SwingUtilities.invokeLater(() -> {
+            String name = JOptionPane.showInputDialog(
+                    null, "Nome da cena:", previous
+            );
+
+            enqueue(() -> {
+                dialogOpen.set(false);
+
+                if (name != null && !name.isBlank()) {
+                    newSceneName = name.trim();
+                }
+
+                draw();
+            });
+        });
     }
 
     private void setStatus(String message) {
@@ -259,16 +446,11 @@ public final class Main extends SimpleApplication {
         overlay.attachChild(label);
     }
 
-    private void rect(
-            float x,
-            float y,
-            float width,
-            float height,
-            ColorRGBA color
+    private void rectangle(
+            float x, float y, float width, float height, ColorRGBA color
     ) {
         Geometry geometry = new Geometry(
-                "Painel",
-                new Quad(width, height)
+                "Painel", new Quad(width, height)
         );
 
         Material material = new Material(
@@ -283,15 +465,11 @@ public final class Main extends SimpleApplication {
     }
 
     private void button(
-            String label,
-            float x,
-            float y,
-            float width,
-            Runnable action
+            String label, float x, float y, float width, Runnable action
     ) {
-        rect(
+        rectangle(
                 x, y, width, 30f,
-                new ColorRGBA(0.19f, 0.23f, 0.27f, 1f)
+                new ColorRGBA(0.18f, 0.22f, 0.27f, 1f)
         );
 
         text(label, x + 8f, y + 21f, 14);
@@ -311,53 +489,158 @@ public final class Main extends SimpleApplication {
         overlay.detachAllChildren();
         buttons.clear();
 
-        if (!interfaceVisible) {
-            return;
+        if (screen == Screen.HOME) {
+            drawHome();
+        } else if (screen == Screen.CREATE) {
+            drawCreate();
+        } else if (interfaceVisible) {
+            drawEditor();
         }
+    }
 
+    private void drawHome() {
+        float x = cam.getWidth() / 2f - 180f;
+        float y = cam.getHeight() / 2f + 90f;
+
+        text("INFINITO RPG", x, y + 55f, 32);
+        text("Editor de cenas", x, y + 20f, 18);
+
+        button("Criar cena", x, y - 40f, 360f, () -> {
+            screen = Screen.CREATE;
+            draw();
+        });
+
+        button("Abrir cena", x, y - 85f, 360f, () -> {
+            if (sceneController != null) {
+                sceneController.load();
+            } else {
+                setStatus("Carregamento indisponivel.");
+            }
+        });
+
+        text(shorten(status, 85), 24f, 35f, 14);
+    }
+
+    private void drawCreate() {
+        float x = cam.getWidth() / 2f - 220f;
+        float top = cam.getHeight() / 2f + 200f;
+
+        text("CRIAR CENA", x, top, 28);
+
+        button(
+                "Nome: " + shorten(newSceneName, 36),
+                x, top - 60f, 440f,
+                this::renameNewScene
+        );
+
+        text("Largura: " + newWidth + " metros", x, top - 95f, 17);
+
+        button("- 2", x, top - 135f, 100f, () -> {
+            newWidth = Math.max(10, newWidth - 2);
+            draw();
+        });
+
+        button("+ 2", x + 110f, top - 135f, 100f, () -> {
+            newWidth = Math.min(200, newWidth + 2);
+            draw();
+        });
+
+        text(
+                "Comprimento: " + newDepth + " metros",
+                x, top - 170f, 17
+        );
+
+        button("- 2", x, top - 210f, 100f, () -> {
+            newDepth = Math.max(10, newDepth - 2);
+            draw();
+        });
+
+        button("+ 2", x + 110f, top - 210f, 100f, () -> {
+            newDepth = Math.min(200, newDepth + 2);
+            draw();
+        });
+
+        button(
+                "Chao: " + surfaceName(newSurface),
+                x, top - 260f, 440f,
+                () -> {
+                    var values = TerrainSettings.Surface.values();
+                    newSurface = values[
+                            (newSurface.ordinal() + 1) % values.length
+                            ];
+                    draw();
+                }
+        );
+
+        button(
+                "Grade: " + (newGrid ? "visivel" : "escondida"),
+                x, top - 305f, 440f,
+                () -> {
+                    newGrid = !newGrid;
+                    draw();
+                }
+        );
+
+        button("Voltar", x, top - 365f, 210f, this::showHome);
+        button("Criar", x + 230f, top - 365f, 210f, this::createScene);
+
+        text(shorten(status, 90), 24f, 35f, 14);
+    }
+
+    private String surfaceName(TerrainSettings.Surface surface) {
+        return switch (surface) {
+            case CONCRETE -> "Concreto";
+            case WOOD -> "Madeira";
+            case GRASS -> "Grama";
+            case DARK -> "Escuro";
+        };
+    }
+
+    private void drawEditor() {
         float top = cam.getHeight() - 44f;
 
-        button("Tokens", 16f, top, 110f, () -> {
+        button("Tokens", 16f, top, 95f, () -> {
+            stopWallTool();
             tokenPanel = !tokenPanel;
             scenePanel = false;
             draw();
         });
 
-        button("Cena", 134f, top, 110f, () -> {
+        button("Cena", 119f, top, 80f, () -> {
+            stopWallTool();
             scenePanel = !scenePanel;
             tokenPanel = false;
             draw();
         });
 
-        button("Apresentar [F1]", 252f, top, 160f, () -> {
-            interfaceVisible = false;
-
-            if (objectEditor != null) {
-                objectEditor.setInterfaceVisible(false);
-            }
-
+        button("Grade", 207f, top, 80f, () -> {
+            ground.toggleGrid();
             draw();
         });
 
+        button("Inicio", 295f, top, 80f, this::requestHome);
+
         if (sceneController != null) {
-            button(
-                    "Salvar", 430f, top, 90f,
-                    sceneController::save
-            );
+            button("Salvar", 383f, top, 85f, sceneController::save);
 
             button(
-                    "Salvar como", 528f, top, 120f,
+                    "Salvar como", 476f, top, 120f,
                     sceneController::saveAs
             );
 
             button(
-                    "Carregar", 656f, top, 100f,
-                    sceneController::load
+                    "Carregar", 604f, top, 100f,
+                    () -> {
+                        stopWallTool();
+                        sceneController.load();
+                    }
             );
         }
 
+        button("Paredes", 712f, top, 100f, this::toggleWalls);
+
         if (tokenPanel || scenePanel) {
-            rect(
+            rectangle(
                     16f, top - 445f, 350f, 437f,
                     new ColorRGBA(0.09f, 0.11f, 0.14f, 1f)
             );
@@ -366,7 +649,6 @@ public final class Main extends SimpleApplication {
         if (tokenPanel) {
             drawTokenPanel(top);
         }
-
         if (scenePanel) {
             drawScenePanel(top);
         }
@@ -390,41 +672,33 @@ public final class Main extends SimpleApplication {
         text("BIBLIOTECA DE TOKENS", 28f, top - 29f, 18);
 
         button(
-                "Importar PNG [T]",
-                28f, top - 74f, 320f,
+                "Importar PNG [T]", 28f, top - 74f, 320f,
                 this::importImage
         );
 
         int pages = Math.max(
-                1,
-                (library.size() + PAGE_SIZE - 1) / PAGE_SIZE
+                1, (library.size() + PAGE_SIZE - 1) / PAGE_SIZE
         );
 
         libraryPage = Math.min(libraryPage, pages - 1);
-
         int first = libraryPage * PAGE_SIZE;
-        int end = Math.min(library.size(), first + PAGE_SIZE);
 
-        for (int i = first; i < end; i++) {
+        for (int i = first;
+             i < Math.min(library.size(), first + PAGE_SIZE);
+             i++) {
             TokenDefinition token = library.get(i);
 
-            String label = (token.equals(chosen) ? "> " : "")
-                    + token.name();
-
             button(
-                    shorten(label, 33),
-                    28f,
-                    top - 114f - (i - first) * 35f,
-                    320f,
+                    shorten(
+                            (token.equals(chosen) ? "> " : "") + token.name(),
+                            33
+                    ),
+                    28f, top - 114f - (i - first) * 35f, 320f,
                     () -> {
                         chosen = token;
                         draw();
                     }
             );
-        }
-
-        if (library.isEmpty()) {
-            text("Nenhum token cadastrado.", 28f, top - 110f, 15);
         }
 
         button("<", 28f, top - 304f, 45f, () -> {
@@ -443,14 +717,12 @@ public final class Main extends SimpleApplication {
         });
 
         button(
-                "Adicionar ao cenario",
-                28f, top - 349f, 320f,
+                "Adicionar ao cenario", 28f, top - 349f, 320f,
                 this::addChosen
         );
 
         button(
-                "Remover selecionado da cena",
-                28f, top - 389f, 320f,
+                "Remover selecionado", 28f, top - 389f, 320f,
                 this::removeSelected
         );
     }
@@ -471,7 +743,7 @@ public final class Main extends SimpleApplication {
                 == Spatial.CullHint.Always;
 
         button(
-                allHidden ? "Mostrar grupo de tokens" : "Ocultar grupo de tokens",
+                allHidden ? "Mostrar tokens" : "Ocultar tokens",
                 28f, top - 74f, 320f,
                 () -> {
                     tokens.setCullHint(
@@ -484,28 +756,28 @@ public final class Main extends SimpleApplication {
         );
 
         int pages = Math.max(
-                1,
-                (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE
+                1, (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE
         );
 
         scenePage = Math.min(scenePage, pages - 1);
-
         int first = scenePage * PAGE_SIZE;
-        int end = Math.min(entries.size(), first + PAGE_SIZE);
 
-        for (int i = first; i < end; i++) {
+        for (int i = first;
+             i < Math.min(entries.size(), first + PAGE_SIZE);
+             i++) {
             CharacterToken token = entries.get(i);
 
             boolean hidden = token.getLocalCullHint()
                     == Spatial.CullHint.Always;
 
-            String label = (selected == token ? "> " : "")
-                    + token.definition().name();
-
             float y = top - 114f - (i - first) * 35f;
 
             button(
-                    shorten(label, 20),
+                    shorten(
+                            (selected == token ? "> " : "")
+                                    + token.definition().name(),
+                            20
+                    ),
                     28f, y, 205f,
                     () -> selectToken(token)
             );
@@ -513,12 +785,15 @@ public final class Main extends SimpleApplication {
             button(
                     hidden ? "Mostrar" : "Ocultar",
                     241f, y, 107f,
-                    () -> toggleToken(token)
+                    () -> {
+                        token.setCullHint(
+                                hidden
+                                        ? Spatial.CullHint.Inherit
+                                        : Spatial.CullHint.Always
+                        );
+                        draw();
+                    }
             );
-        }
-
-        if (entries.isEmpty()) {
-            text("Nenhum personagem na cena.", 28f, top - 110f, 15);
         }
 
         button("<", 28f, top - 304f, 45f, () -> {
@@ -537,72 +812,50 @@ public final class Main extends SimpleApplication {
         });
 
         button(
-                "Focar selecionado [F]",
-                28f, top - 349f, 320f,
+                "Focar selecionado [F]", 28f, top - 349f, 320f,
                 this::focusSelected
         );
 
         button(
-                "Remover selecionado [Delete]",
-                28f, top - 389f, 320f,
+                "Remover selecionado [Delete]", 28f, top - 389f, 320f,
                 this::removeSelected
         );
-    }
-
-    private void toggleToken(CharacterToken token) {
-        boolean hidden = token.getLocalCullHint()
-                == Spatial.CullHint.Always;
-
-        token.setCullHint(
-                hidden
-                        ? Spatial.CullHint.Inherit
-                        : Spatial.CullHint.Always
-        );
-
-        setStatus(
-                token.definition().name()
-                        + (hidden ? " revelado." : " ocultado.")
-        );
-    }
-
-    private void focusSelected() {
-        if (selected == null) {
-            setStatus("Selecione um personagem primeiro.");
-            return;
-        }
-
-        cameraController.focus(selected.getWorldTranslation());
     }
 
     private void click() {
         Vector2f mouse = inputManager.getCursorPosition();
 
-        // A interface da Main tem prioridade sobre cliques no mapa.
-        if (interfaceVisible) {
+        if (screen != Screen.EDITOR || interfaceVisible) {
             for (HitButton button : List.copyOf(buttons)) {
                 if (button.contains(mouse)) {
                     button.action().run();
                     return;
                 }
             }
+        }
 
-            float top = cam.getHeight() - 44f;
+        if (screen != Screen.EDITOR) {
+            return;
+        }
 
-            if ((tokenPanel || scenePanel)
-                    && mouse.x >= 16f
-                    && mouse.x <= 366f
-                    && mouse.y >= top - 445f
-                    && mouse.y <= top) {
-                return;
-            }
+        float top = cam.getHeight() - 44f;
+
+        if (interfaceVisible
+                && (tokenPanel || scenePanel)
+                && mouse.x >= 16f && mouse.x <= 366f
+                && mouse.y >= top - 445f && mouse.y <= top) {
+            return;
+        }
+
+        if (wallEditor.press()) {
+            return;
         }
 
         if (objectEditor != null && objectEditor.handleClick()) {
             return;
         }
 
-        if (interfaceVisible
-                && mouse.y > cam.getHeight() - 44f) {
+        if (interfaceVisible && mouse.y > top) {
             return;
         }
 
@@ -612,8 +865,8 @@ public final class Main extends SimpleApplication {
                 .subtractLocal(origin)
                 .normalizeLocal();
 
-        Ray ray = new Ray(origin, direction);
         CollisionResults hits = new CollisionResults();
+        Ray ray = new Ray(origin, direction);
 
         if (tokens.getLocalCullHint() != Spatial.CullHint.Always) {
             for (CharacterToken token : sceneTokens()) {
@@ -624,14 +877,13 @@ public final class Main extends SimpleApplication {
         }
 
         if (hits.size() > 0) {
-            Spatial spatial = hits.getClosestCollision().getGeometry();
+            Spatial hit = hits.getClosestCollision().getGeometry();
 
-            while (spatial != null
-                    && !(spatial instanceof CharacterToken)) {
-                spatial = spatial.getParent();
+            while (hit != null && !(hit instanceof CharacterToken)) {
+                hit = hit.getParent();
             }
 
-            if (spatial instanceof CharacterToken token) {
+            if (hit instanceof CharacterToken token) {
                 selectToken(token);
                 return;
             }
@@ -643,12 +895,11 @@ public final class Main extends SimpleApplication {
 
         if (tokens.getLocalCullHint() == Spatial.CullHint.Always
                 || selected.getLocalCullHint() == Spatial.CullHint.Always) {
-            setStatus("Revele o personagem antes de move-lo.");
+            setStatus("Revele o personagem antes de mover.");
             return;
         }
 
         float distance = (0.02f - origin.y) / direction.y;
-
         if (distance <= 0f) {
             return;
         }
@@ -658,17 +909,8 @@ public final class Main extends SimpleApplication {
         float x = (float) Math.floor(target.x) + 0.5f;
         float z = (float) Math.floor(target.z) + 0.5f;
 
-        boolean outsideRoom = x <= -5.8f
-                || x >= 5.8f
-                || z <= -4.8f
-                || z >= 4.8f;
-
-        boolean insideTable = Math.abs(x) < 1.6f
-                && z > -2f
-                && z < 0f;
-
-        if (outsideRoom || insideTable) {
-            setStatus("Destino bloqueado ou fora da sala.");
+        if (!ground.contains(x, z)) {
+            setStatus("Escolha uma posicao dentro do terreno.");
             return;
         }
 
@@ -685,11 +927,15 @@ public final class Main extends SimpleApplication {
 
     private void selectToken(CharacterToken token) {
         clearSelection();
-
         selected = token;
-        selected.selected(true);
-
+        token.selected(true);
         setStatus("Selecionado: " + token.definition().name());
+    }
+
+    private void focusSelected() {
+        if (selected != null) {
+            cameraController.focus(selected.getWorldTranslation());
+        }
     }
 
     private void addChosen() {
@@ -705,14 +951,7 @@ public final class Main extends SimpleApplication {
                     repository.getImagePath(chosen)
             );
 
-            int slot = tokens.getQuantity() % 8;
-
-            token.setLocalTranslation(
-                    -3.5f + (slot % 4) * 2f,
-                    0.02f,
-                    1.5f + (slot / 4) * 2f
-            );
-
+            token.setLocalTranslation(0.5f, 0.02f, 0.5f);
             tokens.attachChild(token);
             selectToken(token);
 
@@ -722,33 +961,30 @@ public final class Main extends SimpleApplication {
     }
 
     private void removeSelected() {
-        if (selected == null) {
-            return;
+        if (selected != null) {
+            selected.removeFromParent();
+            selected = null;
+            setStatus("Token removido; cadastro preservado.");
         }
-
-        selected.removeFromParent();
-        selected = null;
-        setStatus("Token removido; cadastro preservado.");
     }
 
     private void importImage() {
-        if (repository == null || isImporting()) {
+        if (repository == null || isBusy()) {
             return;
         }
 
-        if (!importing.compareAndSet(false, true)) {
+        if (!dialogOpen.compareAndSet(false, true)) {
             return;
         }
 
+        stopWallTool();
         cameraController.setEnabled(false);
-        inputManager.setCursorVisible(true);
 
         SwingUtilities.invokeLater(() -> {
             try {
                 JFileChooser chooser = new JFileChooser();
                 chooser.setDialogTitle("Importar token PNG");
                 chooser.setAcceptAllFileFilterUsed(false);
-
                 chooser.setFileFilter(
                         new FileNameExtensionFilter("Imagem PNG", "png")
                 );
@@ -759,32 +995,25 @@ public final class Main extends SimpleApplication {
                 }
 
                 String name = JOptionPane.showInputDialog(
-                        null,
-                        "Nome do personagem:"
+                        null, "Nome do personagem:"
                 );
 
                 if (name == null) {
                     return;
                 }
 
-                String heightText = JOptionPane.showInputDialog(
-                        null,
-                        "Altura em metros:",
-                        "1,80"
+                String size = JOptionPane.showInputDialog(
+                        null, "Altura em metros:", "1,80"
                 );
 
-                if (heightText == null) {
+                if (size == null) {
                     return;
                 }
-
-                float height = Float.parseFloat(
-                        heightText.trim().replace(',', '.')
-                );
 
                 TokenDefinition token = repository.importToken(
                         chooser.getSelectedFile().toPath(),
                         name,
-                        height
+                        Float.parseFloat(size.trim().replace(',', '.'))
                 );
 
                 List<TokenDefinition> updated = repository.findAll();
@@ -798,17 +1027,13 @@ public final class Main extends SimpleApplication {
 
             } catch (Exception exception) {
                 enqueue(() ->
-                        setStatus(
-                                "Erro na importacao: "
-                                        + exception.getMessage()
-                        )
+                        setStatus("Erro: " + exception.getMessage())
                 );
-
             } finally {
                 enqueue(() -> {
-                    cameraController.setEnabled(true);
+                    dialogOpen.set(false);
+                    cameraController.setEnabled(screen == Screen.EDITOR);
                     inputManager.setCursorVisible(true);
-                    importing.set(false);
                 });
             }
         });

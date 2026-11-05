@@ -1,5 +1,6 @@
 package br.com.infinitorpg.session;
 
+import br.com.infinitorpg.scene.GroundScene;
 import br.com.infinitorpg.token.CharacterToken;
 import br.com.infinitorpg.token.TokenDefinition;
 import br.com.infinitorpg.token.TokenRepository;
@@ -24,6 +25,7 @@ public final class SceneController {
 
     private final SimpleApplication app;
     private final Node tokens;
+    private final GroundScene ground;
 
     private final TokenRepository tokenRepository;
     private final SceneRepository sceneRepository;
@@ -40,18 +42,31 @@ public final class SceneController {
     public SceneController(
             SimpleApplication app,
             Node tokens,
+            GroundScene ground,
             TokenRepository tokenRepository,
             Consumer<String> onStatus,
             Runnable onSceneLoaded
     ) throws IOException {
         this.app = app;
         this.tokens = tokens;
+        this.ground = ground;
         this.tokenRepository = tokenRepository;
         this.onStatus = onStatus;
         this.onSceneLoaded = onSceneLoaded;
 
         sceneRepository = new SceneRepository();
         objectPersistence = new SceneObjectPersistence(app);
+    }
+
+    public void startNewScene(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Informe o nome da cena."
+            );
+        }
+
+        currentName = name.trim();
+        currentFile = null;
     }
 
     public void save() {
@@ -71,14 +86,9 @@ public final class SceneController {
 
         try {
             snapshot = capture();
-
         } catch (Exception exception) {
             busy.set(false);
-
-            onStatus.accept(
-                    "Erro ao capturar cena: " + exception.getMessage()
-            );
-
+            onStatus.accept("Erro ao capturar: " + exception.getMessage());
             return;
         }
 
@@ -108,7 +118,8 @@ public final class SceneController {
                         snapshot.camera(),
                         snapshot.tokensVisible(),
                         snapshot.tokens(),
-                        snapshot.objects()
+                        snapshot.objects(),
+                        snapshot.terrain()
                 );
 
                 Path savedFile;
@@ -123,17 +134,11 @@ public final class SceneController {
                 app.enqueue(() -> {
                     currentFile = savedFile;
                     currentName = data.name();
-
-                    onStatus.accept(
-                            "Cena salva com "
-                                    + data.tokens().size() + " tokens e "
-                                    + data.objects().size() + " objetos."
-                    );
+                    onStatus.accept("Cena salva: " + currentName);
                 });
 
             } catch (Exception exception) {
                 reportError("Não foi possível salvar", exception);
-
             } finally {
                 releaseBusy();
             }
@@ -149,8 +154,8 @@ public final class SceneController {
             try {
                 int answer = JOptionPane.showConfirmDialog(
                         null,
-                        "Carregar substitui os tokens e objetos atuais.\n"
-                                + "Salve antes para preservar as alterações.\n"
+                        "Carregar substitui a cena atual.\n"
+                                + "Salve antes para preservar alterações.\n"
                                 + "Deseja continuar?",
                         "Carregar cena",
                         JOptionPane.YES_NO_OPTION
@@ -160,19 +165,16 @@ public final class SceneController {
                     return;
                 }
 
-                Path directory = Path.of(
-                        System.getProperty("user.home"),
-                        "InfinitoRPG",
-                        "scenes"
-                );
-
                 JFileChooser chooser = new JFileChooser(
-                        directory.toFile()
+                        Path.of(
+                                System.getProperty("user.home"),
+                                "InfinitoRPG",
+                                "scenes"
+                        ).toFile()
                 );
 
                 chooser.setDialogTitle("Carregar cena");
                 chooser.setAcceptAllFileFilterUsed(false);
-
                 chooser.setFileFilter(
                         new FileNameExtensionFilter("Cena JSON", "json")
                 );
@@ -185,21 +187,18 @@ public final class SceneController {
                 Path file = chooser.getSelectedFile().toPath();
                 SceneData data = sceneRepository.load(file);
 
-                var definitions =
-                        new HashMap<String, TokenDefinition>();
-
+                var definitions = new HashMap<String, TokenDefinition>();
                 var images = new HashMap<String, Path>();
 
                 for (TokenDefinition token : tokenRepository.findAll()) {
                     definitions.put(token.id(), token);
-
                     images.put(
                             token.id(),
                             tokenRepository.getImagePath(token)
                     );
                 }
 
-                for (SceneData.TokenPlacement placement : data.tokens()) {
+                for (var placement : data.tokens()) {
                     if (!definitions.containsKey(placement.tokenId())) {
                         throw new IOException(
                                 "Token ausente: " + placement.tokenId()
@@ -210,7 +209,6 @@ public final class SceneController {
                 app.enqueue(() -> {
                     try {
                         restore(data, file, definitions, images);
-
                     } catch (Exception exception) {
                         onStatus.accept(
                                 "Erro ao montar cena: "
@@ -221,7 +219,6 @@ public final class SceneController {
 
             } catch (Exception exception) {
                 reportError("Não foi possível carregar", exception);
-
             } finally {
                 releaseBusy();
             }
@@ -229,8 +226,7 @@ public final class SceneController {
     }
 
     private SceneData capture() throws IOException {
-        var placements =
-                new ArrayList<SceneData.TokenPlacement>();
+        var placements = new ArrayList<SceneData.TokenPlacement>();
 
         for (Spatial child : tokens.getChildren()) {
             if (child instanceof CharacterToken token) {
@@ -253,23 +249,22 @@ public final class SceneController {
         Vector3f position = app.getCamera().getLocation();
         Quaternion rotation = app.getCamera().getRotation();
 
-        var camera = new SceneData.CameraData(
-                position.x,
-                position.y,
-                position.z,
-                rotation.getX(),
-                rotation.getY(),
-                rotation.getZ(),
-                rotation.getW()
-        );
-
         return new SceneData(
                 1,
                 currentName,
-                camera,
+                new SceneData.CameraData(
+                        position.x,
+                        position.y,
+                        position.z,
+                        rotation.getX(),
+                        rotation.getY(),
+                        rotation.getZ(),
+                        rotation.getW()
+                ),
                 tokens.getLocalCullHint() != Spatial.CullHint.Always,
                 placements,
-                objectPersistence.capture()
+                objectPersistence.capture(),
+                ground.settings()
         );
     }
 
@@ -281,7 +276,7 @@ public final class SceneController {
     ) throws IOException {
         var restoredTokens = new ArrayList<CharacterToken>();
 
-        for (SceneData.TokenPlacement placement : data.tokens()) {
+        for (var placement : data.tokens()) {
             CharacterToken token = new CharacterToken(
                     app.getAssetManager(),
                     definitions.get(placement.tokenId()),
@@ -289,9 +284,7 @@ public final class SceneController {
             );
 
             token.setLocalTranslation(
-                    placement.x(),
-                    placement.y(),
-                    placement.z()
+                    placement.x(), placement.y(), placement.z()
             );
 
             token.setLocalScale(placement.scale());
@@ -305,20 +298,9 @@ public final class SceneController {
             restoredTokens.add(token);
         }
 
-        // Todos os modelos são preparados antes de substituir a cena.
-        var restoredObjects = objectPersistence.prepare(
-                data.objects()
-        );
+        var restoredObjects = objectPersistence.prepare(data.objects());
 
-        SceneData.CameraData camera = data.camera();
-
-        Quaternion rotation = new Quaternion(
-                camera.rotationX(),
-                camera.rotationY(),
-                camera.rotationZ(),
-                camera.rotationW()
-        ).normalizeLocal();
-
+        ground.configure(data.terrain());
         objectPersistence.replace(restoredObjects);
 
         tokens.detachAllChildren();
@@ -333,21 +315,26 @@ public final class SceneController {
                         : Spatial.CullHint.Always
         );
 
+        var camera = data.camera();
+
         app.getCamera().setLocation(
                 new Vector3f(camera.x(), camera.y(), camera.z())
         );
 
-        app.getCamera().setRotation(rotation);
+        app.getCamera().setRotation(
+                new Quaternion(
+                        camera.rotationX(),
+                        camera.rotationY(),
+                        camera.rotationZ(),
+                        camera.rotationW()
+                ).normalizeLocal()
+        );
 
         currentFile = file;
         currentName = data.name();
 
         onSceneLoaded.run();
-
-        onStatus.accept(
-                "Cena carregada: " + currentName
-                        + " | Objetos: " + restoredObjects.size()
-        );
+        onStatus.accept("Cena carregada: " + currentName);
     }
 
     private void releaseBusy() {

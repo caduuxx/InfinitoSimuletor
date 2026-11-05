@@ -2,6 +2,7 @@ package br.com.infinitorpg.session;
 
 import br.com.infinitorpg.model.ImageObject;
 import br.com.infinitorpg.model.SceneObject;
+import br.com.infinitorpg.model.WallSegment;
 import com.jme3.app.SimpleApplication;
 import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
@@ -28,13 +29,13 @@ public final class SceneObjectPersistence {
     public SceneObjectPersistence(SimpleApplication app) {
         this.app = app;
 
-        Path dataDirectory = Path.of(
+        Path directory = Path.of(
                 System.getProperty("user.home"),
                 "InfinitoRPG"
         ).toAbsolutePath().normalize();
 
-        modelsDirectory = dataDirectory.resolve("models");
-        imagesDirectory = dataDirectory.resolve("objects-images");
+        modelsDirectory = directory.resolve("models");
+        imagesDirectory = directory.resolve("objects-images");
     }
 
     private Node objectRoot() throws IOException {
@@ -58,10 +59,21 @@ public final class SceneObjectPersistence {
 
         for (Spatial object : objectRoot().getChildren()) {
             SceneData.ObjectType type;
+            SceneData.WallDimensions wallDimensions = null;
+
             String fileName = null;
             float size = 1f;
 
-            if (object instanceof ImageObject image) {
+            if (object instanceof WallSegment wall) {
+                type = SceneData.ObjectType.WALL;
+
+                wallDimensions = new SceneData.WallDimensions(
+                        wall.length(),
+                        wall.height(),
+                        wall.thickness()
+                );
+
+            } else if (object instanceof ImageObject image) {
                 type = image.orientation() == ImageObject.Orientation.FLOOR
                         ? SceneData.ObjectType.PNG_FLOOR
                         : SceneData.ObjectType.PNG_STANDING;
@@ -72,7 +84,7 @@ public final class SceneObjectPersistence {
 
                 if (!imagesDirectory.equals(file.getParent())) {
                     throw new IOException(
-                            "A imagem não pertence à pasta do aplicativo."
+                            "Imagem fora da pasta do aplicativo."
                     );
                 }
 
@@ -83,7 +95,7 @@ public final class SceneObjectPersistence {
                 if (!(sprite instanceof Geometry geometry)
                         || !(geometry.getMesh() instanceof Quad quad)) {
                     throw new IOException(
-                            "Não foi possível identificar o tamanho do PNG."
+                            "Não foi possível identificar o PNG."
                     );
                 }
 
@@ -99,8 +111,7 @@ public final class SceneObjectPersistence {
 
             } else {
                 throw new IOException(
-                        "Objeto sem suporte de salvamento: "
-                                + object.getName()
+                        "Objeto sem suporte: " + object.getName()
                 );
             }
 
@@ -130,7 +141,8 @@ public final class SceneObjectPersistence {
                             rotation.getW(),
                             scale.x,
                             object.getLocalCullHint()
-                                    == Spatial.CullHint.Always
+                                    == Spatial.CullHint.Always,
+                            wallDimensions
                     )
             );
         }
@@ -141,33 +153,36 @@ public final class SceneObjectPersistence {
     public List<Spatial> prepare(
             List<SceneData.ObjectPlacement> entries
     ) throws IOException {
-        // Confere arquivos antes de construir os objetos gráficos.
-        for (SceneData.ObjectPlacement entry : entries) {
+        for (var entry : entries) {
             switch (entry.type()) {
                 case GLB -> resolveFile(
-                        modelsDirectory,
-                        entry.fileName(),
-                        ".glb"
+                        modelsDirectory, entry.fileName(), ".glb"
                 );
 
                 case PNG_STANDING, PNG_FLOOR -> resolveFile(
-                        imagesDirectory,
-                        entry.fileName(),
-                        ".png"
+                        imagesDirectory, entry.fileName(), ".png"
                 );
 
-                case BLOCK -> {
+                case BLOCK, WALL -> {
                 }
             }
         }
 
         List<Spatial> restored = new ArrayList<>();
 
-        for (SceneData.ObjectPlacement entry : entries) {
+        for (var entry : entries) {
             Spatial object;
 
             switch (entry.type()) {
                 case BLOCK -> object = createBlock(entry.name());
+
+                case WALL -> object = new WallSegment(
+                        app.getAssetManager(),
+                        entry.name(),
+                        entry.wall().length(),
+                        entry.wall().height(),
+                        entry.wall().thickness()
+                );
 
                 case GLB -> object = new SceneObject(
                         app.getAssetManager(),
@@ -201,9 +216,7 @@ public final class SceneObjectPersistence {
             }
 
             object.setLocalTranslation(
-                    entry.x(),
-                    entry.y(),
-                    entry.z()
+                    entry.x(), entry.y(), entry.z()
             );
 
             object.setLocalRotation(
@@ -231,7 +244,6 @@ public final class SceneObjectPersistence {
 
     public void replace(List<Spatial> restored) throws IOException {
         Node root = objectRoot();
-
         root.detachAllChildren();
 
         for (Spatial object : restored) {
@@ -246,11 +258,8 @@ public final class SceneObjectPersistence {
 
         Node node = (Node) object;
 
-        if (node.getQuantity() != 1) {
-            return false;
-        }
-
-        return node.getChild("Geometria") instanceof Geometry geometry
+        return node.getQuantity() == 1
+                && node.getChild("Geometria") instanceof Geometry geometry
                 && geometry.getMesh() instanceof Box;
     }
 
@@ -280,7 +289,6 @@ public final class SceneObjectPersistence {
         geometry.setLocalTranslation(0f, 0.5f, 0f);
 
         block.attachChild(geometry);
-
         return block;
     }
 
@@ -290,7 +298,7 @@ public final class SceneObjectPersistence {
             String extension
     ) throws IOException {
         if (fileName == null || fileName.isBlank()) {
-            throw new IOException("Arquivo do objeto não informado.");
+            throw new IOException("Arquivo não informado.");
         }
 
         Path file = directory.resolve(fileName).normalize();
@@ -300,7 +308,7 @@ public final class SceneObjectPersistence {
                 || Files.isSymbolicLink(file)
                 || !Files.isRegularFile(file)) {
             throw new IOException(
-                    "Arquivo do objeto ausente ou inválido: " + fileName
+                    "Arquivo ausente ou inválido: " + fileName
             );
         }
 

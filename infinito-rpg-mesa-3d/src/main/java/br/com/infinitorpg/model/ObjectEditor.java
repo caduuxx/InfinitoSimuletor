@@ -1,5 +1,6 @@
 package br.com.infinitorpg.model;
 
+import br.com.infinitorpg.scene.GroundScene;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.jme3.app.SimpleApplication;
@@ -89,7 +90,7 @@ public final class ObjectEditor {
         Path dataDirectory = Path.of(
                 System.getProperty("user.home"),
                 "InfinitoRPG"
-        );
+        ).toAbsolutePath().normalize();
 
         modelsDirectory = dataDirectory.resolve("models");
         imagesDirectory = dataDirectory.resolve("objects-images");
@@ -122,6 +123,18 @@ public final class ObjectEditor {
 
     public boolean isImporting() {
         return importing.get();
+    }
+
+    public void resetForScene() {
+        open = false;
+        selected = null;
+        page = 0;
+        draw();
+    }
+
+    public void clearScene() {
+        objects.detachAllChildren();
+        resetForScene();
     }
 
     private void toggle() {
@@ -171,6 +184,7 @@ public final class ObjectEditor {
             return true;
         }
 
+        // Permite que a Main trate a barra superior.
         if (mouse.y >= top) {
             return false;
         }
@@ -217,12 +231,20 @@ public final class ObjectEditor {
         float targetX = (float) Math.floor(target.x) + 0.5f;
         float targetZ = (float) Math.floor(target.z) + 0.5f;
 
-        if (Math.abs(targetX) > 5.5f || Math.abs(targetZ) > 4.5f) {
-            onStatus.accept("Escolha uma posicao dentro da sala.");
+        Spatial terrain = app.getRootNode().getChild(
+                "Terreno da cena"
+        );
+
+        // Usa o tamanho da cena atual, sem limites da sala antiga.
+        if (!(terrain instanceof GroundScene ground)
+                || !ground.contains(targetX, targetZ)) {
+            onStatus.accept(
+                    "Escolha uma posicao dentro do terreno."
+            );
             return true;
         }
 
-        // Preserva a altura escolhida pelos botões Subir/Descer.
+        // Preserva a altura ajustada pelos botões Subir/Descer.
         selected.setLocalTranslation(
                 targetX,
                 selected.getLocalTranslation().y,
@@ -230,6 +252,7 @@ public final class ObjectEditor {
         );
 
         onStatus.accept("Objeto movido: " + selected.getName());
+
         return true;
     }
 
@@ -278,13 +301,15 @@ public final class ObjectEditor {
     }
 
     private void rotate(float degrees) {
-        if (selected != null) {
-            selected.rotate(
-                    0f,
-                    degrees * FastMath.DEG_TO_RAD,
-                    0f
-            );
+        if (selected == null) {
+            return;
         }
+
+        selected.rotate(
+                0f,
+                degrees * FastMath.DEG_TO_RAD,
+                0f
+        );
     }
 
     private void resize(float multiplier) {
@@ -341,7 +366,10 @@ public final class ObjectEditor {
         });
     }
 
-    private JFileChooser chooser(String title, String extension) {
+    private JFileChooser chooser(
+            String title,
+            String extension
+    ) {
         JFileChooser chooser = new JFileChooser();
 
         chooser.setDialogTitle(title);
@@ -380,7 +408,8 @@ public final class ObjectEditor {
     private void reportError(Exception exception) {
         app.enqueue(() ->
                 onStatus.accept(
-                        "Erro na importacao: " + exception.getMessage()
+                        "Erro na importacao: "
+                                + exception.getMessage()
                 )
         );
     }
@@ -461,9 +490,12 @@ public final class ObjectEditor {
                     );
                 }
 
-                if (!Float.isFinite(size) || size <= 0f || size > 50f) {
+                if (!Float.isFinite(size)
+                        || size <= 0f
+                        || size > 50f) {
                     throw new IllegalArgumentException(
-                            "O tamanho deve ser maior que zero e ate 50 metros."
+                            "O tamanho deve ser maior que zero "
+                                    + "e ate 50 metros."
                     );
                 }
 
@@ -528,7 +560,9 @@ public final class ObjectEditor {
 
             try {
                 if (!reader.getFormatName().equalsIgnoreCase("png")) {
-                    throw new IOException("Escolha uma imagem PNG.");
+                    throw new IOException(
+                            "Escolha uma imagem PNG."
+                    );
                 }
 
                 reader.setInput(input);
@@ -615,6 +649,12 @@ public final class ObjectEditor {
     }
 
     private void validateGlb(Path file) throws IOException {
+        if (!Files.isRegularFile(file)) {
+            throw new IOException(
+                    "Arquivo GLB nao encontrado."
+            );
+        }
+
         long size = Files.size(file);
 
         if (size < 20 || size > 100L * 1024 * 1024) {
@@ -646,7 +686,9 @@ public final class ObjectEditor {
         if (chunkType != 0x4E4F534A
                 || jsonLength <= 0
                 || jsonLength > buffer.remaining()) {
-            throw new IOException("Estrutura GLB invalida.");
+            throw new IOException(
+                    "Estrutura GLB invalida."
+            );
         }
 
         String json = new String(
@@ -679,10 +721,18 @@ public final class ObjectEditor {
     }
 
     private float panelX() {
-        return Math.max(16f, app.getCamera().getWidth() - 366f);
+        return Math.max(
+                16f,
+                app.getCamera().getWidth() - 366f
+        );
     }
 
-    private void text(String value, float x, float y, int size) {
+    private void text(
+            String value,
+            float x,
+            float y,
+            int size
+    ) {
         BitmapText label = new BitmapText(
                 app.getAssetManager().loadFont(
                         "Interface/Fonts/Default.fnt"
@@ -766,7 +816,12 @@ public final class ObjectEditor {
                 new ColorRGBA(0.09f, 0.11f, 0.14f, 1f)
         );
 
-        text("EDITOR DE OBJETOS", x + 12f, top - 30f, 18);
+        text(
+                "EDITOR DE OBJETOS",
+                x + 12f,
+                top - 30f,
+                18
+        );
 
         button(
                 "Bloco",
@@ -786,7 +841,9 @@ public final class ObjectEditor {
                 this::importModel
         );
 
-        List<Spatial> entries = List.copyOf(objects.getChildren());
+        List<Spatial> entries = List.copyOf(
+                objects.getChildren()
+        );
 
         int pages = Math.max(1, (entries.size() + 3) / 4);
         page = Math.min(page, pages - 1);
@@ -813,20 +870,34 @@ public final class ObjectEditor {
             );
         }
 
-        button("<", x + 12f, top - 258f, 45f, () -> {
-            page = Math.max(0, page - 1);
-            draw();
-        });
+        button(
+                "<",
+                x + 12f,
+                top - 258f,
+                45f,
+                () -> {
+                    page = Math.max(0, page - 1);
+                    draw();
+                }
+        );
 
         text(
                 (page + 1) + " / " + pages,
-                x + 75f, top - 236f, 15
+                x + 75f,
+                top - 236f,
+                15
         );
 
-        button(">", x + 292f, top - 258f, 45f, () -> {
-            page = Math.min(pages - 1, page + 1);
-            draw();
-        });
+        button(
+                ">",
+                x + 292f,
+                top - 258f,
+                45f,
+                () -> {
+                    page = Math.min(pages - 1, page + 1);
+                    draw();
+                }
+        );
 
         button(
                 "Girar -15",
@@ -871,8 +942,10 @@ public final class ObjectEditor {
         );
 
         text(
-                "Objetos ainda nao sao salvos na sessao.",
-                x + 12f, top - 454f, 13
+                "Selecione um objeto e clique no terreno.",
+                x + 12f,
+                top - 454f,
+                13
         );
     }
 }

@@ -1,5 +1,7 @@
 package br.com.infinitorpg.session;
 
+import br.com.infinitorpg.scene.TerrainSettings;
+
 import java.util.List;
 
 public record SceneData(
@@ -8,7 +10,8 @@ public record SceneData(
         CameraData camera,
         boolean tokensVisible,
         List<TokenPlacement> tokens,
-        List<ObjectPlacement> objects
+        List<ObjectPlacement> objects,
+        TerrainSettings terrain
 ) {
 
     public SceneData {
@@ -18,22 +21,38 @@ public record SceneData(
             );
         }
 
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException(
-                    "O nome da cena é obrigatório."
-            );
-        }
+        requireText(name);
 
         if (camera == null || tokens == null) {
             throw new IllegalArgumentException(
-                    "Câmera e lista de tokens são obrigatórias."
+                    "Câmera e tokens são obrigatórios."
             );
         }
 
         tokens = List.copyOf(tokens);
-
-        // Cenas antigas não possuem esta lista.
         objects = objects == null ? List.of() : List.copyOf(objects);
+
+        terrain = terrain == null
+                ? new TerrainSettings(
+                12, 10,
+                TerrainSettings.Surface.CONCRETE,
+                true
+        )
+                : terrain;
+    }
+
+    public SceneData(
+            int version,
+            String name,
+            CameraData camera,
+            boolean tokensVisible,
+            List<TokenPlacement> tokens,
+            List<ObjectPlacement> objects
+    ) {
+        this(
+                version, name, camera, tokensVisible,
+                tokens, objects, null
+        );
     }
 
     public SceneData(
@@ -43,7 +62,10 @@ public record SceneData(
             boolean tokensVisible,
             List<TokenPlacement> tokens
     ) {
-        this(version, name, camera, tokensVisible, tokens, List.of());
+        this(
+                version, name, camera, tokensVisible,
+                tokens, List.of(), null
+        );
     }
 
     public record CameraData(
@@ -57,7 +79,6 @@ public record SceneData(
     ) {
         public CameraData {
             requireFinite(x, y, z);
-
             requireRotation(
                     rotationX, rotationY, rotationZ, rotationW
             );
@@ -98,7 +119,24 @@ public record SceneData(
         BLOCK,
         PNG_STANDING,
         PNG_FLOOR,
-        GLB
+        GLB,
+        WALL
+    }
+
+    public record WallDimensions(
+            float length,
+            float height,
+            float thickness
+    ) {
+        public WallDimensions {
+            requireFinite(length, height, thickness);
+
+            if (length <= 0f || height <= 0f || thickness <= 0f) {
+                throw new IllegalArgumentException(
+                        "Dimensões da parede inválidas."
+                );
+            }
+        }
     }
 
     public record ObjectPlacement(
@@ -114,7 +152,8 @@ public record SceneData(
             float rotationZ,
             float rotationW,
             float scale,
-            boolean hidden
+            boolean hidden,
+            WallDimensions wall
     ) {
         public ObjectPlacement {
             if (type == null) {
@@ -125,7 +164,6 @@ public record SceneData(
 
             requireText(name);
             requireFinite(size, x, y, z, scale);
-
             requireRotation(
                     rotationX, rotationY, rotationZ, rotationW
             );
@@ -136,9 +174,40 @@ public record SceneData(
                 );
             }
 
-            if (type != ObjectType.BLOCK) {
+            if (type == ObjectType.GLB
+                    || type == ObjectType.PNG_STANDING
+                    || type == ObjectType.PNG_FLOOR) {
                 requireText(fileName);
             }
+
+            if (type == ObjectType.WALL && wall == null) {
+                throw new IllegalArgumentException(
+                        "As dimensões da parede são obrigatórias."
+                );
+            }
+        }
+
+        public ObjectPlacement(
+                ObjectType type,
+                String name,
+                String fileName,
+                float size,
+                float x,
+                float y,
+                float z,
+                float rotationX,
+                float rotationY,
+                float rotationZ,
+                float rotationW,
+                float scale,
+                boolean hidden
+        ) {
+            this(
+                    type, name, fileName, size,
+                    x, y, z,
+                    rotationX, rotationY, rotationZ, rotationW,
+                    scale, hidden, null
+            );
         }
     }
 
@@ -151,10 +220,7 @@ public record SceneData(
     }
 
     private static void requireRotation(
-            float x,
-            float y,
-            float z,
-            float w
+            float x, float y, float z, float w
     ) {
         requireFinite(x, y, z, w);
 
