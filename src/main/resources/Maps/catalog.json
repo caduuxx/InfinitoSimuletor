@@ -1,0 +1,110 @@
+[
+  {
+    "folder": "Mapa01",
+    "title": "Mapa 01 - Casa de Lantern Hollow",
+    "thumbnail": true
+  },
+  {
+    "folder": "Mapa02",
+    "title": "Mapa 02 - Universidade Whitlock",
+    "subtitle": "Prédio inteiro",
+    "sceneFile": "building.json"
+  },
+  {
+    "folder": "Mapa02",
+    "title": "Mapa 02 - Universidade Whitlock",
+    "subtitle": "Térreo",
+    "sceneFile": "scene.json"
+  },
+  {
+    "folder": "Mapa02",
+    "title": "Mapa 02 - Universidade Whitlock",
+    "subtitle": "Segundo andar",
+    "sceneFile": "upper.json"
+  },
+  {
+    "folder": "Mapa03",
+    "title": "Mapa 03 - Biblioteca de Lantern Hollow",
+    "subtitle": "Prédio inteiro",
+    "sceneFile": "building.json"
+  },
+  {
+    "folder": "Mapa03",
+    "title": "Mapa 03 - Biblioteca de Lantern Hollow",
+    "subtitle": "Térreo e calçada",
+    "sceneFile": "scene.json"
+  },
+  {
+    "folder": "Mapa03",
+    "title": "Mapa 03 - Biblioteca de Lantern Hollow",
+    "subtitle": "Apartamento",
+    "sceneFile": "upper.json"
+  },
+  {
+    "folder": "Mapa04",
+    "title": "Mapa 04 - Delegacia de Lantern Hollow"
+  },
+  {
+    "folder": "Mapa05",
+    "title": "Mapa 05 - Prefeitura de Lantern Hollow"
+  },
+  {
+    "folder": "Mapa06",
+    "title": "Mapa 06 - Casa dos Whitfield"
+  },
+  {
+    "folder": "Mapa07",
+    "title": "Mapa 07 - Pousada do Salgueiro"
+  },
+  {
+    "folder": "Mapa08",
+    "title": "Mapa 08 - Casa de Silas Crane"
+  },
+  {
+    "folder": "Mapa09",
+    "title": "Mapa 09 - Posto de Controle da Quarentena"
+  },
+  {
+    "folder": "Mapa10",
+    "title": "Mapa 10 - Casarão da Saída Norte",
+    "sceneFile": "building.json",
+    "subtitle": "Prédio inteiro"
+  },
+  {
+    "folder": "Mapa10",
+    "title": "Mapa 10 - Casarão da Saída Norte",
+    "sceneFile": "scene.json",
+    "subtitle": "Térreo"
+  },
+  {
+    "folder": "Mapa10",
+    "title": "Mapa 10 - Casarão da Saída Norte",
+    "sceneFile": "upper.json",
+    "subtitle": "Segundo andar"
+  },
+  {
+    "folder": "Mapa11",
+    "title": "Mapa 11 - Propriedade Marcada",
+    "sceneFile": "scene.json"
+  },
+  {
+    "folder": "Mapa12",
+    "title": "Mapa 12 - Casa de Bombas e Primeiro Patamar",
+    "sceneFile": "scene.json",
+    "subtitle": "Casa de bombas"
+  },
+  {
+    "folder": "Mapa12",
+    "title": "Mapa 12 - Casa de Bombas e Primeiro Patamar",
+    "sceneFile": "upper.json",
+    "subtitle": "Primeiro patamar"
+  },
+  {
+    "folder": "Mapa13",
+    "title": "Mapa 13 - Câmara das Três Tigelas"
+  },
+  {
+    "folder": "Mapa14",
+    "title": "Mapa 14 - Base da Fênix"
+  }
+]

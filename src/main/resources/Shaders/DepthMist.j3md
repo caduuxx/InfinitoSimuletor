@@ -1,0 +1,29 @@
+MaterialDef DepthMist {
+    MaterialParameters {
+        Int NumSamples
+        Int NumSamplesDepth
+        Texture2D Texture
+        Texture2D DepthTexture
+        Matrix4 InverseViewProjection
+        Vector3 Eye
+        Vector4 MistColor
+        Float Density
+        Float Wind
+        Boolean UseHalos
+        Vector4 Halo0
+        Vector4 Halo1
+        Vector4 Halo2
+    }
+    Technique {
+        VertexShader GLSL300 GLSL150 GLSL100: Shaders/DepthMist.vert
+        FragmentShader GLSL300 GLSL150 GLSL100: Shaders/DepthMist.frag
+        WorldParameters {
+            Time
+        }
+        Defines {
+            USE_HALOS: UseHalos
+            RESOLVE_MS: NumSamples
+            RESOLVE_DEPTH_MS: NumSamplesDepth
+        }
+    }
+}

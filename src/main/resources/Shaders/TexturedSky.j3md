@@ -1,0 +1,20 @@
+MaterialDef Textured Sky {
+    MaterialParameters {
+        Texture2D CurrentSky
+        Texture2D PreviousSky
+        Float Progress
+        Float Flash
+    }
+    Technique {
+        VertexShader GLSL100: Shaders/TexturedSky.vert
+        FragmentShader GLSL100: Shaders/TexturedSky.frag
+        WorldParameters {
+            ViewMatrix
+            ProjectionMatrix
+        }
+        RenderState {
+            FaceCull Off
+            DepthWrite Off
+        }
+    }
+}

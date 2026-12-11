@@ -1,0 +1,305 @@
+{
+  "version": 1,
+  "name": "Mapa 13 — Câmara das Três Tigelas",
+  "camera": {
+    "x": 0,
+    "y": 24,
+    "z": 15.6,
+    "rotationX": 0,
+    "rotationY": 0.868680750118185,
+    "rotationZ": -0.4953723391289701,
+    "rotationW": 0
+  },
+  "tokensVisible": true,
+  "tokens": [],
+  "objects": [
+    {
+      "type": "GLB",
+      "name": "Piso da câmara e acessos",
+      "fileName": "map13-001.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Paredes de rocha e margens",
+      "fileName": "map13-002.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Passarela de madeira",
+      "fileName": "map13-003.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Água rasa das margens",
+      "fileName": "map13-004.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Porta baixa de manutenção (aberta)",
+      "fileName": "map13-005.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Círculo ritual e três encaixes",
+      "fileName": "map13-006.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Tigela intacta",
+      "fileName": "map13-007.glb",
+      "size": 1,
+      "x": 0.35000000000000014,
+      "y": 0.02,
+      "z": -3.4499999999999997,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Tigela rachada",
+      "fileName": "map13-008.glb",
+      "size": 1,
+      "x": -2.0748711305964282,
+      "y": 0.02,
+      "z": 0.7499999999999997,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Terceira tigela (nicho lateral)",
+      "fileName": "map13-009.glb",
+      "size": 1,
+      "x": 6.9,
+      "y": 0.02,
+      "z": -4.58,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Lanternas âmbar e fenda azul",
+      "fileName": "map13-010.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Identificação das entradas e da parede",
+      "fileName": "map13-011.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Placas da parede dos desaparecidos",
+      "fileName": "map13-012.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Reflexos da corrente",
+      "fileName": "map13-013.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    },
+    {
+      "type": "GLB",
+      "name": "Leito de pedra sob a câmara",
+      "fileName": "map13-014.glb",
+      "size": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0,
+      "rotationW": 1,
+      "scale": 1,
+      "hidden": false
+    }
+  ],
+  "terrain": {
+    "width": 20,
+    "depth": 20,
+    "surface": "DARK",
+    "gridVisible": false
+  },
+  "environment": {
+    "preset": "NIGHT",
+    "indoorLights": true,
+    "shadows": true,
+    "weather": "CLEAR",
+    "fog": "OFF"
+  },
+  "direction": {
+    "moments": {
+      "Chegada": {
+        "camera": {
+          "x": 0,
+          "y": 24,
+          "z": 15.6,
+          "rotationX": 0,
+          "rotationY": 0.868680750118185,
+          "rotationZ": -0.4953723391289701,
+          "rotationW": 0
+        },
+        "environment": {
+          "preset": "NIGHT",
+          "indoorLights": true,
+          "shadows": true,
+          "weather": "CLEAR",
+          "fog": "OFF"
+        },
+        "staged": true
+      },
+      "A fenda se abre": {
+        "camera": {
+          "x": 0,
+          "y": 7,
+          "z": 6,
+          "rotationX": 0,
+          "rotationY": 0.9659258262890683,
+          "rotationZ": -0.25881904510252074,
+          "rotationW": 0
+        },
+        "environment": {
+          "preset": "NIGHT",
+          "indoorLights": true,
+          "shadows": true,
+          "weather": "CLEAR",
+          "fog": "OFF"
+        },
+        "rift": true,
+        "revealToken": null,
+        "staged": true
+      },
+      "Kyoshi aparece": {
+        "camera": {
+          "x": 0,
+          "y": 3.7,
+          "z": 1.7,
+          "rotationX": 0,
+          "rotationY": 0.9902680687415704,
+          "rotationZ": -0.13917310096006544,
+          "rotationW": 0
+        },
+        "environment": {
+          "preset": "NIGHT",
+          "indoorLights": true,
+          "shadows": true,
+          "weather": "CLEAR",
+          "fog": "OFF"
+        },
+        "rift": true,
+        "revealToken": "Kyoshi",
+        "staged": true
+      }
+    }
+  }
+}
